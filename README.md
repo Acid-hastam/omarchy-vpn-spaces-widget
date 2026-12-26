@@ -19,14 +19,14 @@ Shows verified active tunnels, each tunnel's last WireGuard handshake age, and o
 
 ## Requirements & Pinned Privileged Companion
 
-- Omarchy with `omarchy-shell`, `util-linux` (`flock`, `nsenter`, `setpriv`), `coreutils` (`timeout`, `head`), `iproute2`, `wireguard-tools`, `python3`, `sudo`
-- Companion helper pinned to immutable release **[`v2.0.1`](https://github.com/Acid-hastam/omarchy-vpn-spaces/releases/tag/v2.0.1)** (commit `0bf9cedaff75949d5ab640f3cb5a25ba8acec18c`):
+- Omarchy with `omarchy-shell`, `util-linux` (`flock`, `nsenter`, `setpriv`), `iproute2`, `wireguard-tools`, `python3`, `sudo`
+- Companion helper pinned to release [`v2.0.1`](https://github.com/Acid-hastam/omarchy-vpn-spaces/releases/tag/v2.0.1) — **required** commit verification (`0bf9cedaff75949d5ab640f3cb5a25ba8acec18c`), because GitHub releases/tags are mutable:
 
 ```bash
-git clone --branch v2.0.1 --depth 1 https://github.com/Acid-hastam/omarchy-vpn-spaces.git
+git clone --no-checkout https://github.com/Acid-hastam/omarchy-vpn-spaces.git
 cd omarchy-vpn-spaces
-git rev-parse HEAD
-# Expected: 0bf9cedaff75949d5ab640f3cb5a25ba8acec18c
+git checkout 0bf9cedaff75949d5ab640f3cb5a25ba8acec18c
+test "$(git rev-parse HEAD)" = "0bf9cedaff75949d5ab640f3cb5a25ba8acec18c"
 ```
 
 ### Verify & Install Companion Helper
@@ -59,7 +59,7 @@ Notice there is **no `SETENV:`** flag in the sudoers rule. `vpn-netns` v2.0.1 re
 - **UP**: `vpn-netns status --json` succeeded and verified `"up": true` (interface and required routes present). Counted as active.
 - **DOWN**: The namespace file does not exist (`/var/run/netns/vpn-<slug>` or legacy `vpn-tr`/`vpn-de`).
 - **NO TUNNEL**: The namespace exists, but `vpn-netns status --json` reported `"netns_exists": true, "up": false`. Not counted as active.
-- **UNKNOWN**: The namespace exists, but the status query failed, timed out, returned invalid/truncated JSON, or exceeded the output limit. Not counted as active (shown with `?` in the bar if no verified tunnels are up).
+- **UNKNOWN**: The namespace exists, but the status query failed (non-matching exit code), timed out, returned invalid/truncated/oversized JSON, or the outer probe process exited abnormally. Not counted as active (shown with `?` in the bar if no verified tunnels are up).
 
 ## Install Widget
 
@@ -82,8 +82,8 @@ To also remove the privileged helper and sudoers file, run `./bin/omarchy-vpn-sp
 ## Security Notes
 
 - Validates every profile slug against `^[a-z0-9][a-z0-9_-]{0,11}$` before running any command.
-- Caps profile list size (`16`), label lengths, per-profile output (`4 KiB`), total output (`64 KiB`), and probe duration (`3s` per profile / `6s` overall deadline).
-- Fails closed to `UNKNOWN` whenever a namespace exists but its tunnel status cannot be verified.
+- Caps profile list size (`16`), label lengths, per-profile output (`4 KiB`, enforced while streaming before buffering), total output (`64 KiB`), and probe duration (`3s` per profile / `6s` overall deadline).
+- Accepts status JSON only when the probe exits cleanly (`0` for `up: true`, `1` for `up: false`), completes within the deadline, and stays within the byte limit; otherwise fails closed to `UNKNOWN`.
 - Sets `textFormat: Text.PlainText` on every `Text` item.
 - Makes no network requests of its own; **IP Info** only opens your terminal inside the selected VPN namespace when clicked.
 
